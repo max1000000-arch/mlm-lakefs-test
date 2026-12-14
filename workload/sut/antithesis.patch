@@ -1,0 +1,21 @@
+diff --git a/pkg/graveler/graveler.go b/pkg/graveler/graveler.go
+index 9b92081..68864ce 100644
+--- a/pkg/graveler/graveler.go
++++ b/pkg/graveler/graveler.go
+@@ -1,6 +1,7 @@
+ package graveler
+ 
+ import (
++	"github.com/antithesishq/antithesis-sdk-go/assert"
+ 	"bytes"
+ 	"context"
+ 	"errors"
+@@ -2300,6 +2301,8 @@ func (g *Graveler) Commit(ctx context.Context, repository *RepositoryRecord, bra
+ 		branch.StagingToken = GenerateStagingToken(repository.RepositoryID, branchID)
+ 		return branch, nil
+ 	})
++	assert.Always(err == nil || !errors.Is(err, kv.ErrPredicateFailed), "commit never fails with a raw KV predicate error",
++		map[string]any{"repository": string(repository.RepositoryID), "branch": string(branchID), "error": fmt.Sprint(err)})
+ 	if err != nil {
+ 		return "", err
+ 	}
