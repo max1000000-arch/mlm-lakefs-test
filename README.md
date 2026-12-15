@@ -2,6 +2,11 @@
 
 **Internal. Do not share outside this private repository.**
 
+## Rounds
+- **Round 1:** four 12-hour Antithesis runs plus local tests. Everything below this index.
+- **Round 2:** 36 h and 48 h runs, one new confirmed finding (an acknowledged write reads as missing during a commit) and fresh evidence for the
+  two earlier ones: [`round2-36h-48h/`](round2-36h-48h/README.md).
+
 Goal: test the guarantees lakeFS makes (atomic commits, branch isolation, immutable commits, correct merges,
 S3-gateway/API consistency, correct behavior under concurrency and faults) against the latest release, **v1.88.0**,
 run without Kubernetes, and report only findings that are confirmed as real lakeFS bugs.

@@ -1,0 +1,49 @@
+--- a/workload/driver/main.go	2026-12-15 14:06:43.677578270 +0000
++++ b/workload/driver/main.go	2026-12-15 16:12:17.356567909 +0000
+@@ -460,7 +460,7 @@
+ 	}
+ 
+ 	var cs, ce atomic.Int64 // commit start / end, unix nanos; 0 = not yet
+-	var reads, overlapped, bad atomic.Int64
++	var reads, overlapped, bad, listReads atomic.Int64
+ 	var first sync.Once
+ 	var firstBad map[string]any
+ 	done := make(chan struct{})
+@@ -478,7 +478,27 @@
+ 				k := keys[(g+i)%len(keys)]
+ 				n, s3 := (g+i)%m.c.nodes(), (g+i)/2%2 == 0
+ 				t0 := time.Now()
+-				got, found, ok := m.read(n, s3, b, k)
++				var got []byte
++				var found, ok bool
++				if g == 3 { // listing reader: the exact path as prefix must list the key, with the checksum of its value
++					var ls map[string]string
++					var lerr error
++					if s3 {
++						ls, lerr = m.c.listS3(n, m.repo, b, k)
++					} else {
++						ls, lerr = m.c.listAPI(n, m.repo, b, k)
++					}
++					if lerr != nil {
++						continue
++					}
++					ok = true
++					if sum, in := ls[k]; in && sum == md5hex([]byte(want[k])) {
++						found, got = true, []byte(want[k])
++					}
++					listReads.Add(1)
++				} else {
++					got, found, ok = m.read(n, s3, b, k)
++				}
+ 				if !ok {
+ 					continue
+ 				}
+@@ -523,7 +543,7 @@
+ 	time.Sleep(300 * time.Millisecond)
+ 	close(done)
+ 	wg.Wait()
+-	assert.Sometimes(overlapped.Load() > 0, "the commit-race rule reads while a commit is in flight", map[string]any{"commit_status": r.code, "reads": reads.Load()})
++	assert.Sometimes(overlapped.Load() > 0, "the commit-race rule reads while a commit is in flight", map[string]any{"commit_status": r.code, "reads": reads.Load(), "list_reads": listReads.Load()})
+ 	assert.Always(bad.Load() == 0, "an acknowledged unique write stays readable with its exact value during and right after a commit (dedicated race rule)", firstBad)
+ }
+ 

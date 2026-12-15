@@ -1,0 +1,116 @@
+--- a/workload/driver/main.go	2026-12-14 21:37:16.518745650 +0000
++++ b/workload/driver/main.go	2026-12-15 14:06:43.677578270 +0000
+@@ -420,6 +420,113 @@
+ 	}
+ }
+ 
++// RuleCommitRace (added in the workload-stale-reads copy): hunts the unconfirmed "stale or missing read near a commit" lead.
++// It writes a fresh unique key, waits for the acknowledgement, then commits the branch on a random node while several
++// goroutines read the new key plus up to three older acknowledged keys through both nodes and both the API and the
++// S3 gateway, from commit start until 300 ms after the commit returns. A key that was acknowledged, never overwritten
++// and never deleted must always be found with exactly its value, so any miss or older value is a real violation.
++func (m *machine) RuleCommitRace(tc hegel.TestCase) {
++	b := shared[hegel.Draw(tc, hegel.Integers(0, len(shared)-1))]
++	wNode, cNode := m.node(tc), m.node(tc)
++	viaS3 := hegel.Draw(tc, hegel.Booleans())
++	seq := m.seq.Add(1)
++	path := fmt.Sprintf("u/%s/%d", b, seq)
++	data := mkval(b, path, seq, 200)
++	h := m.hist(b, path)
++	w := h.begin(string(data))
++	var ok bool
++	if viaS3 {
++		ok = m.c.putS3(wNode, m.repo, b, path, data) == nil
++	} else {
++		ok = seen("put", m.c.putAPI(wNode, m.repo, b, path, data)).ok()
++	}
++	if !ok {
++		return
++	}
++	h.done(w)
++	m.mu.Lock()
++	m.acked[b][path] = string(data)
++	want := map[string]string{path: string(data)}
++	for k, v := range m.acked[b] { // up to three older acknowledged keys
++		if len(want) >= 4 {
++			break
++		}
++		want[k] = v
++	}
++	m.mu.Unlock()
++	keys := make([]string, 0, len(want))
++	for k := range want {
++		keys = append(keys, k)
++	}
++
++	var cs, ce atomic.Int64 // commit start / end, unix nanos; 0 = not yet
++	var reads, overlapped, bad atomic.Int64
++	var first sync.Once
++	var firstBad map[string]any
++	done := make(chan struct{})
++	var wg sync.WaitGroup
++	for g := 0; g < 4; g++ {
++		wg.Add(1)
++		go func(g int) {
++			defer wg.Done()
++			for i := 0; ; i++ {
++				select {
++				case <-done:
++					return
++				default:
++				}
++				k := keys[(g+i)%len(keys)]
++				n, s3 := (g+i)%m.c.nodes(), (g+i)/2%2 == 0
++				t0 := time.Now()
++				got, found, ok := m.read(n, s3, b, k)
++				if !ok {
++					continue
++				}
++				reads.Add(1)
++				if c0 := cs.Load(); c0 != 0 && t0.UnixNano() >= c0 && (ce.Load() == 0 || t0.UnixNano() <= ce.Load()) {
++					overlapped.Add(1)
++				}
++				if !found || string(got) != want[k] {
++					bad.Add(1)
++					first.Do(func() {
++						firstBad = map[string]any{"branch": b, "path": k, "is_new_key": k == path, "node": n, "viaS3": s3, "found": found,
++							"len": len(got), "got_seq": valSeq(string(got)), "want_seq": valSeq(want[k]),
++							"ms_since_commit_start": time.Now().UnixMilli() - cs.Load()/1e6, "commit_returned": ce.Load() != 0,
++							"ms_since_commit_end": func() int64 {
++								if ce.Load() == 0 {
++									return -1
++								}
++								return time.Now().UnixMilli() - ce.Load()/1e6
++							}()}
++					})
++				}
++			}
++		}(g)
++	}
++	time.Sleep(time.Duration(hegel.Draw(tc, hegel.Integers(0, 20))) * time.Millisecond) // readers already running when the commit starts
++	m.mu.Lock()
++	ci := m.cm[b]
++	if ci == nil {
++		ci = &cinfo{}
++		m.cm[b] = ci
++	}
++	ci.inflight++
++	ci.lastStart = time.Now()
++	m.mu.Unlock()
++	cs.Store(time.Now().UnixNano())
++	r := seen("commit", m.c.commit(cNode, m.repo, b))
++	ce.Store(time.Now().UnixNano())
++	m.mu.Lock()
++	ci.inflight--
++	ci.lastEnd = time.Now()
++	m.mu.Unlock()
++	time.Sleep(300 * time.Millisecond)
++	close(done)
++	wg.Wait()
++	assert.Sometimes(overlapped.Load() > 0, "the commit-race rule reads while a commit is in flight", map[string]any{"commit_status": r.code, "reads": reads.Load()})
++	assert.Always(bad.Load() == 0, "an acknowledged unique write stays readable with its exact value during and right after a commit (dedicated race rule)", firstBad)
++}
++
+ // RuleReadCommit: a commit's contents never change once seen.
+ func (m *machine) RuleReadCommit(tc hegel.TestCase) {
+ 	m.mu.Lock()
