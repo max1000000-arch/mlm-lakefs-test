@@ -1,0 +1,21 @@
+--- a/pkg/graveler/graveler.go	2026-12-16 14:36:35.613097880 +0000
++++ b/pkg/graveler/graveler.go	2026-12-16 14:36:35.641646332 +0000
+@@ -1,6 +1,7 @@
+ package graveler
+ 
+ import (
++	"github.com/antithesishq/antithesis-sdk-go/assert"
+ 	"bytes"
+ 	"context"
+ 	"errors"
+@@ -2300,6 +2301,10 @@
+ 		branch.StagingToken = GenerateStagingToken(repository.RepositoryID, branchID)
+ 		return branch, nil
+ 	})
++	if errors.Is(err, kv.ErrPredicateFailed) { // known finding 2: informational only in round 3, never fails the run
++		assert.AlwaysOrUnreachable(true, "INFO known finding 2: commit fails with a raw KV predicate error",
++			map[string]any{"repository": string(repository.RepositoryID), "branch": string(branchID), "error": fmt.Sprint(err)})
++	}
+ 	if err != nil {
+ 		return "", err
+ 	}

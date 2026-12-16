@@ -1,0 +1,59 @@
+name: lakefs-round3
+
+x-lakefs-env: &lakefs-env
+  LAKEFS_DATABASE_TYPE: postgres
+  LAKEFS_DATABASE_POSTGRES_CONNECTION_STRING: postgres://lakefs:lakefs@postgres:5432/lakefs?sslmode=disable
+  LAKEFS_AUTH_ENCRYPT_SECRET_KEY: antithesis-secret
+  LAKEFS_BLOCKSTORE_TYPE: local
+  LAKEFS_BLOCKSTORE_LOCAL_PATH: /data/blocks
+  LAKEFS_LISTEN_ADDRESS: 0.0.0.0:8000
+  LAKEFS_LOGGING_LEVEL: WARN
+  LAKEFS_STATS_ENABLED: "false"
+  LAKEFS_BLOCKSTORE_LOCAL_IMPORT_ENABLED: "true"
+  LAKEFS_BLOCKSTORE_LOCAL_ALLOWED_EXTERNAL_PREFIXES: /data/import
+
+services:
+  postgres:
+    container_name: postgres
+    hostname: postgres
+    image: postgres:16-bookworm
+    platform: linux/amd64
+    environment:
+      POSTGRES_USER: lakefs
+      POSTGRES_PASSWORD: lakefs
+      POSTGRES_DB: lakefs
+  lakefs1:
+    container_name: lakefs1
+    hostname: lakefs1
+    platform: linux/amd64
+    build:
+      context: ../../../../lakefs-src/src   # a lakeFS checkout at tag v1.88.0, next to this repository
+      dockerfile: ../../lakefs-findings/round3/workload/sut/Dockerfile
+      additional_contexts:
+        r3sut: ../sut
+    image: lakefs-sut:round3-1.88.0
+    environment: *lakefs-env
+    volumes: [blocks:/data/blocks, "import:/data/import:ro"]
+  lakefs2:
+    container_name: lakefs2
+    hostname: lakefs2
+    platform: linux/amd64
+    image: lakefs-sut:round3-1.88.0
+    environment:
+      <<: *lakefs-env
+      WAIT_FOR_NODE: http://lakefs1:8000
+    volumes: [blocks:/data/blocks, "import:/data/import:ro"]
+  driver:
+    container_name: driver
+    hostname: driver
+    platform: linux/amd64
+    build:
+      context: ..
+      dockerfile: driver/Dockerfile
+    image: lakefs-driver:round3
+    environment:
+      LAKEFS_URLS: http://lakefs1:8000,http://lakefs2:8000
+    volumes: ["blocks:/data/blocks:ro", "import:/data/import"]   # read the GC commit list; write import sources
+volumes:
+  blocks:
+  import:
