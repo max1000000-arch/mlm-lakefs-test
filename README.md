@@ -1,93 +1,146 @@
-# lakeFS v1.88.0: guarantee testing and findings
+# lakeFS Antithesis Testing
 
-**Internal. Do not share outside this private repository.**
+An [Antithesis](https://antithesis.com) workload for **lakeFS v1.88.0**, and the bugs it found.
 
-## Rounds
-- **Round 1:** four 12-hour Antithesis runs plus local tests. Everything below this index.
-- **Round 2:** 36 h and 48 h runs, one new confirmed finding (an acknowledged write reads as missing during a commit) and fresh evidence for the
-  two earlier ones: [`round2-36h-48h/`](round2-36h-48h/README.md).
-- **Round 3:** one 48-hour run on new areas (tags, revert and cherry-pick, branch recreate, GC, import) with the known findings steered out.
-  Four new problems around database failures, one of them a server crash already fixed upstream: [`round3/`](round3/README.md).
+The full write-up is in [`report/`](report/), as [Markdown](report/lakefs-antithesis-findings.md) and as a standalone [HTML page](report/lakefs-antithesis-findings.html).
 
-Goal: test the guarantees lakeFS makes (atomic commits, branch isolation, immutable commits, correct merges,
-S3-gateway/API consistency, correct behavior under concurrency and faults) against the latest release, **v1.88.0**,
-run without Kubernetes, and report only findings that are confirmed as real lakeFS bugs.
+This is a sample of what Antithesis finds in a few short runs, not an audit of lakeFS. Severity is our rough ranking; the maintainers are better placed to judge it.
 
-## Summary
+**Status against upstream.** We tested v1.88.0; v1.89.0 was released on 15 Dec 2026, while this work was in progress.
 
-| # | Finding | Status | Impact |
-|---|---------|--------|--------|
-| 1 | Concurrent commits on one branch return HTTP **500 `predicate failed`** instead of retrying or returning 409/429 | Confirmed (local and Antithesis) | Parallel committers see spurious 500s; retry logic keyed on 409/429 does not fire. No data loss seen. |
-| 2 | **SIGTERM does not drain in-flight requests**; the node can crash while shutting down | Confirmed on the stock release binary (the abort); crash seen only in the instrumented Antithesis build | Restarts and deploys abort running requests (e.g. uploads). |
-| - | Stale or missing reads of acknowledged writes near a commit | **Not confirmed** (seen only in Antithesis, not reproduced elsewhere) | Lead only. See below. |
+- **Already reported and fixed:** bug 2 ([#10566](https://github.com/treeverse/lakeFS/issues/10566), fixed in v1.89.0 by [#10590](https://github.com/treeverse/lakeFS/pull/10590)). We found it independently on v1.88.0.
+- **Already reported, still open:** bug 3 ([#10628](https://github.com/treeverse/lakeFS/issues/10628)), and the listing half of bug 1 ([#10571](https://github.com/treeverse/lakeFS/issues/10571)).
+- **No report that we could find:** bugs 4 to 7, and the read and conditional-write halves of bug 1.
 
-### 1. Concurrent commits return 500 `predicate failed`
-- **Guarantee:** concurrent commits are handled by optimistic locking (lakeFS internals docs): the loser retries or gets a
-  retriable error.
-- **Cause:** in `pkg/graveler/graveler.go`, `Graveler.Commit` seals the staging token with a bare `RefManager.BranchUpdate`
-  and not `retryBranchUpdate`. A compare-and-set collision there leaks `kv.ErrPredicateFailed`, which the API returns as a 500.
-  The same call is on upstream master.
-- **Evidence:** 475 to 512 failures per 12-compute-hour Antithesis run. Local repro: 45 of 80 parallel commits.
-- **Repro:** `repro/repro1_commit_500.sh` (needs lakeFS on `localhost:8000`, see "Running lakeFS" below).
+Six of the seven still reproduce on v1.89.0 and on master (`182c512d6`, 16 Dec 2026).
 
-### 2. SIGTERM does not drain in-flight requests
-- **Cause:** `gracefulShutdown` in `cmd/lakefs/cmd/run.go` waits for the signal context to be cancelled and then derives its
-  30 s timeout from that already-cancelled context, so `server.Shutdown` returns `context canceled` immediately. The deferred
-  `catalog.Close()` then frees the Pebble block cache while handlers still run.
-- **Evidence:** on the stock v1.88.0 binary, lakeFS exits in 0.19 s and an in-flight upload is aborted (curl exit 52); log shows
-  `Failed shutting down service [0]: context canceled`. In Antithesis (cgo-enabled build) also Pebble panics and a SIGSEGV.
-- **Repro:** `repro/repro2_graceful_shutdown.sh` (self-contained; starts its own lakeFS on port 8765).
+## Origin
 
-### Not confirmed: stale or missing reads near a commit
-1 to 14 hits per run (API and S3 gateway): an acknowledged, never-deleted key read as missing, or an older value returned.
-A plausible race exists (a reader's single branch snapshot versus the asynchronous drop of the sealed staging token after a
-commit), but I could not reproduce it outside Antithesis, even with injected Postgres latency
-(`repro/repro3_read_miss_during_commit.py`, `repro/delay_proxy.py`). A commit nearly always runs in the workload, so overlap
-alone proves nothing. Not reported as a bug.
+Claude Code wrote this workload and triaged its findings through the `/antithesis:antithesis` skill, starting
+from this prompt:
 
-### Discarded
-- S3 ETag/body mismatches: bug in my driver (minio's reader issues several ranged requests). Fixed by using one presigned GET.
-- lakeFS exit code 1: by design (fatal exit when Postgres is unreachable at startup).
-- Exit code 139 and bash/dash SIGSEGV: from the startup wrapper script I added, not attributed to lakeFS; cause unexplained.
+> Project: lakeFS (https://github.com/treeverse/lakeFS), open source, Apache 2.0.
+>
+> Do the following, working on your own:
+>
+> 1. Build a workload for the latest lakeFS release. Check the GitHub releases page for the current version and
+>    pin it. Run lakeFS WITHOUT Kubernetes: use the Docker image or the release binary with local settings (for
+>    example `lakefs run --local-settings`). Do not use Helm charts, operators, or any Kubernetes tooling.
+> 2. Test the key guarantees lakeFS makes. First read the lakeFS docs and README and list the guarantees
+>    yourself. Do not rely on my list. Expect things like:
+>    - commits are atomic
+>    - branches are isolated from each other
+>    - committed data is immutable and reads at a given commit are consistent
+>    - merges detect conflicts correctly and never silently lose data
+>    - the S3-compatible gateway and the API behave consistently
+>    - concurrent writers, commits and merges behave correctly
+> 3. Triage everything you find. Confirm each finding is a real bug in lakeFS, not a bug in the test, the
+>    workload, or my environment. Discard anything you cannot confirm and say what you discarded.
+> 4. Create a minimal, reproducible repro for every confirmed finding, with exact steps and the lakeFS version.
+> 5. Report findings ranked by impact, highest first. For each one give a short description, the guarantee it
+>    breaks, and the repro.
+>
+> Keep going without asking me questions unless you are truly blocked, and show me the project running so I can
+> watch.
 
-### Guarantees that held (all four Antithesis runs)
-Commit atomicity; merge atomicity and exact results; conflict detection with no silent overwrite and nothing applied on conflict;
-branch isolation; commit immutability and branch-from-commit equality; merge commits have two parents; acknowledged writes and
-merges durable and visible from every node after faults; S3 gateway and API agree on committed listings and ETags.
+Two follow-up rounds extended the workload: round 2 chased an unconfirmed lead from round 1, and round 3 added
+new areas with the known bugs steered out. A final review pass re-derived every root cause from the code and
+wrote the unit tests.
 
-## How it was tested
+## What we found
 
-1. **Local first pass** (`tests/`): Python scripts against the v1.88.0 release binary (`lakefs run`, local KV and blockstore):
-   atomic commit, isolation, immutability, the merge conflict table, gateway/API parity, concurrent commits and merges.
-   This is where finding 1 first appeared.
-2. **Antithesis** (`workload/`): lakeFS built from the v1.88.0 tag with Antithesis coverage instrumentation, two nodes sharing Postgres
-   and a blockstore volume, `high_availability` faults, driver excluded from faults. The driver (Go, hegel) runs a concurrent state
-   machine and asserts each guarantee with `assert.Always`. Four runs of 12 compute hours (48 of a 300 hour budget):
-   `09646cf74218d8842c74c364c57cda16-69-2`, `d6c9c635976a67f9e0799a871e6c6de4-69-2`,
-   `dca86c7a95f58e7f3f8f578d81dfb03e-69-2`, `f55f6721c5ac4fc1a40a740491c41bb5-69-2`.
-3. **Triage:** each failing property was read in the run logs and, where useful, replayed at the failing moment with `snouty runs exec`.
-   Only items that reproduced outside the test harness are listed as confirmed.
+Two lakeFS nodes sharing one Postgres, under node kills, pauses, network faults and clock skips, turned up
+seven bugs in seven runs (about 180 compute hours). Every one reproduces locally in a Go unit test that runs
+inside the lakeFS tree with no database, no server and no Antithesis.
 
-## Layout
-- `repro/`: minimal repros (`repro1_*.sh`, `repro2_*.sh`, `repro3_*.py`), `run-local-lakefs.sh` (starts lakeFS locally), `delay_proxy.py`.
-- `tests/`: the first-pass Python tests (`lib.py` plus `t1.py` to `t6.py`). Needs `boto3` and `requests`.
-- `workload/`: the Antithesis workload (`config/` compose, `driver/` Go driver, `sut/` Dockerfile, entrypoint and the one-assertion
-  patch for lakeFS, `scripts/`). See `workload/README.md`.
-- `report/index.html`: the written report.
+Apart from bug 1, every data guarantee we checked held in all seven runs: atomic commits and merges, branch
+isolation, immutable commits, exact merge results with conflict detection, and agreement between the S3 gateway
+and the API. In the runs, no acknowledged write was lost or corrupted.
 
-## Running lakeFS locally (no Kubernetes)
-```sh
-curl -sLO https://github.com/treeverse/lakeFS/releases/download/v1.88.0/lakeFS_1.88.0_Linux_x86_64.tar.gz
-tar xzf lakeFS_1.88.0_Linux_x86_64.tar.gz     # gives ./lakefs
+| # | Type | Bug | Severity | How Antithesis found it | Local repro | Upstream |
+|---|---|---|---|---|---|---|
+| 1 | Consistency | **A commit drops sealed staging data while readers still use it.** For a short window an acknowledged write reads as 404 and is left out of listings, and an `If-None-Match: *` create can overwrite an object that already exists. | High | The `Always` *"an acknowledged unique write stays readable … during and right after a commit"* failed 465 and 716 times in the two round 2 runs. The overwrite was found by reading the code the race pointed to. | [`unit-repro/readmiss/`](unit-repro/readmiss/), deterministic | [#10571](https://github.com/treeverse/lakeFS/issues/10571) (open) covers listings only. Not fixed. |
+| 2 | Availability | **A failed commit lookup during GC prepare crashes the whole server** (nil-pointer panic in a goroutine). Already fixed in v1.89.0. | High | `lakefs1` exited with code 2 three times in round 3, each with the same panic, while Postgres was failing. | [`unit-repro/gc/`](unit-repro/gc/) | [#10566](https://github.com/treeverse/lakeFS/issues/10566), **fixed in v1.89.0** ([#10590](https://github.com/treeverse/lakeFS/pull/10590)) |
+| 3 | Availability | **SIGTERM does not drain in-flight requests**, and the shutdown that follows can panic in Pebble and crash with SIGSEGV. | Medium | In one 48-hour run: 1,277 failed shutdowns, 181 Pebble panics and 39 node crashes. | [`unit-repro/shutdown/`](unit-repro/shutdown/) | [#10628](https://github.com/treeverse/lakeFS/issues/10628) (open). Not fixed. |
+| 4 | API contract | **Valid credentials get HTTP 401 while the database is failing.** Clients, including `lakectl`, do not retry a 401. | Medium | 245 failing evaluations across ten properties in round 3 were this 401 on a correctly signed request. | [`unit-repro/dberrors/`](unit-repro/dberrors/) | No report for this path. Not fixed. |
+| 5 | API contract | **Commit or cherry-pick returns 404 "commit not found" although it was applied.** | Low to medium | 54 cherry-picks in round 3 returned 404. Replaying one in a debugging session showed the branch had already moved to the new commit. | [`unit-repro/dberrors/`](unit-repro/dberrors/) | No report. Not fixed. |
+| 6 | API contract | **A commit that loses a race returns HTTP 500 `predicate failed`**, a raw key-value store error. | Low | The `Always` *"no API response exposes the raw KV 'predicate failed' error"* failed 210 to 699 times in each of the first six runs. | [`unit-repro/commit500/`](unit-repro/commit500/) | No report. Not fixed. |
+| 7 | Resource leak | **The GC local store `gc.db` is never closed or removed**, and its lock is held for the life of the process. | Low | Found while root-causing bug 2; `gc.db` was present in both node containers. | [`unit-repro/gc/`](unit-repro/gc/) | No report. Not fixed. |
+
+Bugs 2, 4 and 5 share one trigger, a failing database, which Antithesis produced by killing and stopping
+Postgres. Bug 1 needs no faults at all: a plain HTTP script reproduces it on two stock v1.88.0 nodes.
+
+**Looked at and not counted:**
+
+- **GC rules read back different rules:** a test artifact. A debugging session showed a rules update the driver had timed out on was applied when a paused node resumed.
+- **A node not serving again after faults stop:** mostly our setup, which has no restart policy for a node that exits at startup.
+- **Exit code 139 and shell crashes:** from the wrapper script we start lakeFS with, not from lakeFS. Cause not found.
+
+The report has the root cause, code references, a suggested fix and the evidence for each.
+
+## The workload
+
 ```
-Then use `repro/run-local-lakefs.sh` (expects the binary at `bin/lakefs` next to a `data/` dir; adjust the path), or let
-`repro2_graceful_shutdown.sh` start its own copy via `LAKEFS_BIN=/path/to/lakefs`.
-The credentials in the scripts are the public example keys from the lakeFS docs, not real secrets.
+driver ──HTTP API + S3 gateway──▶ lakefs1, lakefs2 ──▶ postgres (KV) + shared volume (local blockstore)
+(never faulted)                   (instrumented v1.88.0)
+```
 
-## Building the Antithesis workload
-The SUT Dockerfile builds from a lakeFS checkout at tag `v1.88.0`: copy `workload/` to `<lakeFS repo>/antithesis/lakefs/`, then
-`antithesis/lakefs/scripts/launch.sh <max-compute-hours>`. Requires `snouty`, Docker and an Antithesis tenant.
-The assertion cataloguer is skipped for lakeFS (`ANTITHESIS_SKIP_CATALOG=1`) because it cannot type-check lakeFS's generated protobuf files.
+- **Nodes:** two lakeFS nodes built from the `v1.88.0` tag with Antithesis coverage instrumentation, sharing one Postgres and one blockstore volume. The only change to lakeFS is one assertion in `Graveler.Commit`.
+- **Driver:** a Go state machine built on hegel, with a model of what the repository should hold. It uses only the public API and the S3 gateway, runs its rules concurrently, and is never faulted.
+- **Faults:** Antithesis's `high_availability` profile: node kills, stops and pauses, network partitions and delays, CPU throttling and clock skips, on both nodes and on Postgres.
+- **Rules:** put, delete and read through both interfaces; commit; merge with and without conflicts; branch from a commit; tags; revert and cherry-pick; branch delete and recreate; GC rules and GC prepare; import.
+- **Properties:** commits and merges are atomic and exact; branches are isolated; commits are immutable; conflicts are detected and nothing is applied on conflict; a read returns the latest acknowledged write; the S3 gateway and the API agree; tags, reverts and cherry-picks match an exact model; after faults stop, every acknowledged write is visible from every node.
 
-## Caveats
-Only Postgres KV with a local blockstore was tested. No real S3 storage, garbage collection, import or hooks.
+**Not covered:** real S3 or MinIO storage, blockstore faults, multipart uploads, presigned URLs, hooks, GC deletion, branch protection, RBAC and other KV backends.
+
+## The runs
+
+| Run | Compute hours | Workload | Outcome |
+|---|---|---|---|
+| 1 (`09646cf7…`) | 12 | Round 1 | Bugs 3 and 6 (248). Read misses, unexplained at the time. Two properties failed from a bug in our driver's S3 reader, fixed for run 2. |
+| 2 (`d6c9c635…`) | 12 | Round 1 | Bugs 3 and 6 (234). Read misses (10). Every other data property passed. |
+| 3 (`dca86c7a…`) | 12 | Round 1 | Bugs 3 and 6 (210). Read misses (4). |
+| 4 (`f55f6721…`) | 12 | Round 1 | Bugs 3 and 6 (244). Read misses (14). |
+| 5 (`673c70b3…`) | 36 | Round 2: adds the commit-race rule | The read misses become bug 1 (465). Bugs 3 and 6 (488). |
+| 6 (`fb33909a…`) | 48 | Round 2, plus a listing reader | Bug 1 (716). Bugs 3 and 6 (699). |
+| 7 (`be03041a…`) | 48 | Round 3: tags, revert, cherry-pick, branch recreate, GC, import; known bugs steered out | Bugs 2, 4, 5 and 7. |
+
+Numbers in brackets are failing evaluations of the bug's property named in the table above. The shutdown failure behind bug 3 was logged 345 to 1,277 times in each of the first six runs. Run numbers link to each
+run's Antithesis triage report; open a failing property there to see its counterexamples and logs.
+
+## Repository layout
+
+| Path | Contents |
+|---|---|
+| [`report/`](report/) | The findings report (Markdown and HTML) |
+| [`unit-repro/`](unit-repro/) | One folder per bug: Go unit tests, a `RUN.md` with commands and expected output, and `run.sh` to run them all |
+| `workload/` | The round 1 workload: `driver/`, `config/docker-compose.yaml`, `sut/Dockerfile`, `scripts/` |
+| `round2-36h-48h/` | Round 2: driver patches, the live repro for bug 1, working notes |
+| `round3/` | Round 3: the extended workload, live repro scripts, working notes |
+| `round1/`, `repro/`, `tests/` | Round 1: working notes, live repro scripts for bugs 3 and 6, first-pass Python tests |
+| `setup.sh` | Builds a ready-to-use lakeFS tree with the workload in it |
+
+The round folders are working notes, kept as written. Where they differ from the report, the report is right.
+
+## Running it
+
+**The unit tests.** One command clones lakeFS and runs every repro:
+
+```sh
+unit-repro/run.sh            # against v1.88.0: every bug test FAILs
+unit-repro/run.sh v1.89.0    # bug 2's tests PASS, the rest still FAIL
+```
+
+Each test asserts the correct behaviour, so a failing test means the bug is present. To run one by hand, see the `RUN.md` in its folder.
+
+**The workload.** The images build from a lakeFS source tree. `setup.sh` clones `treeverse/lakeFS` at `v1.88.0` and copies in `workload/`:
+
+```sh
+./setup.sh                                          # creates ./lakefs
+lakefs/antithesis/lakefs/scripts/local-run.sh       # build and run locally (no faults)
+lakefs/antithesis/lakefs/scripts/launch.sh 12       # launch on Antithesis for 12 compute hours (needs snouty)
+```
+
+For round 2, apply the patches in `round2-36h-48h/driver-changes/` to `workload/driver/main.go` first. Round 3's
+compose file expects a lakeFS v1.88.0 checkout at `../lakefs-src/src`, next to this repository.
+

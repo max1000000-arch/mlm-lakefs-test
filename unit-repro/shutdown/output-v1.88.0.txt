@@ -1,0 +1,32 @@
+=== RUN   TestReproGracefulShutdownDrainsInFlightRequest
+Shutting down...
+Failed shutting down service [0]: context canceled
+    repro_graceful_shutdown_test.go:84: gracefulShutdown returned after 502.128µs; in-flight handler finished before return: false; client: status=0 body="" err=Get "http://127.0.0.1:43273/": EOF
+    repro_graceful_shutdown_test.go:88: gracefulShutdown returned after 502.128µs while a request was still in flight (needed ~2s, timeout is 30s): server did not drain
+    repro_graceful_shutdown_test.go:92: in-flight request was not completed: status=0 body="" err=Get "http://127.0.0.1:43273/": EOF
+--- FAIL: TestReproGracefulShutdownDrainsInFlightRequest (0.00s)
+FAIL
+FAIL	github.com/treeverse/lakefs/cmd/lakefs/cmd	0.180s
+FAIL
+=== RUN   TestReproRangeReadAfterCatalogClosePanics
+    repro_cache_use_after_close_test.go:113: in-flight handler panicked reading a range after Catalog.Close freed the shared Pebble cache: pebble: inconsistent reference count: 1
+--- FAIL: TestReproRangeReadAfterCatalogClosePanics (0.20s)
+=== RUN   TestReproSecondRangeReadAfterCatalogCloseCrashesProcess
+    repro_cache_use_after_close_test.go:136: child exit: exit status 2
+        === RUN   TestReproSecondRangeReadAfterCatalogCloseCrashesProcess
+        first reader: panic=pebble: inconsistent reference count: 1
+        unexpected fault address 0xcbe8
+        fatal error: fault
+        [signal SIGSEGV: segmentation violation code=0x1 addr=0xcbe8 pc=0x836861]
+        
+        goroutine 14 gp=0x26639242dc20 m=0 mp=0x1474080 [running]:
+        runtime.throw({0xbeadcf?, 0x2663925ae2e8?})
+        	/usr/local/go/src/runtime/panic.go:1245 +0x48 fp=0x266392817478 sp=0x266392817448 pc=0x493de8
+        runtime.sigpanic()
+        	/usr/local/go/src/runtime/signal_unix.go:945 +0x285 fp=0x2663928174d8 sp=0x266392817478 pc=0x496205
+        github.com/cockroachdb/pebble/internal/cache.(*robinHoodMap).Get(0x0?, {{0x0?, 0x0?}, 0x0?})
+    repro_cache_use_after_close_test.go:138: process crashed when a second handler read a range after Catalog.Close: exit status 2
+--- FAIL: TestReproSecondRangeReadAfterCatalogCloseCrashesProcess (0.18s)
+FAIL
+FAIL	github.com/treeverse/lakefs/pkg/graveler/sstable	0.394s
+FAIL

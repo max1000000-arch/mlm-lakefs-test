@@ -1,6 +1,11 @@
 # Round 2: lakeFS v1.88.0, 36 h and 48 h Antithesis runs
 
-**Internal. Do not share outside this private repository.** Round 1 (four 12-hour runs) is the top-level [README](../README.md) and is unchanged.
+**Working notes from round 2, kept as written.** The current findings are in the [report](../report/lakefs-antithesis-findings.md);
+where these notes differ from it, the report is right. Round 1's notes are in [`round1/`](../round1/README.md). Corrections since these notes were written:
+
+- The cause of bug 1 below is no longer "likely": a deterministic unit test proves it ([`unit-repro/readmiss/`](../unit-repro/readmiss/)).
+- "Nothing is lost" holds for reads and listings only. The same race lets an `If-None-Match: *` create overwrite an existing object.
+- The shutdown crash also reproduces without cgo.
 
 ## At a glance
 
@@ -65,7 +70,7 @@ Full write-up: [`FINDING-3-read-miss-during-commit.md`](FINDING-3-read-miss-duri
 409/429 does not fire, so parallel committers see spurious errors. No data loss seen.
 **New evidence:** the property "no API response exposes the raw KV 'predicate failed' error" failed **488** times in run 1 and **699** in run 2.
 The new rule adds commit pressure, so the rate is higher than round 1; the diagnosis is unchanged. Repro and cause: round 1,
-`repro/repro1_commit_500.sh`.
+`../repro/repro1_commit_500.sh`.
 
 ## Bug 3: SIGTERM does not drain in-flight requests (round 1, seen again)
 
