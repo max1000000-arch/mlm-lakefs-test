@@ -21,8 +21,7 @@ error or pauses one goroutine. Each test asserts the correct behaviour, so it **
 | 7. `gc.db` never closed or removed | [`gc/`](gc/) | `repro_gc_store_cleanup_test.go` | FAIL | FAIL | FAIL |
 
 Each folder's `RUN.md` says where to copy the files, the exact `go test` command, and the key output lines on each
-version. `dberrors/candidate_fix.patch` is the change we used to confirm that the tests for bugs 4 and 5 pass once
-the behaviour is corrected; it is a prototype, not a proposed patch.
+version.
 
 Notes:
 

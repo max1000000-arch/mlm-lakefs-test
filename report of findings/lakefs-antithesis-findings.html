@@ -181,7 +181,7 @@ th{font-size:.78rem;text-transform:uppercase;letter-spacing:.04em;color:var(--mu
 <p><strong>Root cause</strong></p>
 <p><code>writeAuthError</code> (<code>pkg/api/auth_middleware.go:149-158</code>) returns 500 only for <code>auth.ErrInternalServerError</code>. Nothing in v1.88.0 produces that error: the authenticator passes database errors up unchanged (<code>pkg/auth/authenticator.go:37-39</code>, <code>pkg/auth/basic_service.go:163-167</code>), so every one of them falls through to 401. The remote authenticator fixed in #9540 did wrap its errors that way, but it is no longer in the tree, so the 500 branch is dead code.</p>
 <p><strong>Suggested fix</strong></p>
-<p>Return 5xx for any authentication error that is not a rejection (unknown user, bad secret, invalid token). <a href="../Unit%20test%20reproductions/dberrors/candidate_fix.patch"><code>Unit test reproductions/dberrors/candidate_fix.patch</code></a> does this and makes the test pass.</p>
+<p>Return 5xx for any authentication error that is not a rejection (unknown user, bad secret, invalid token).</p>
 <ul>
 <li><strong>Evidence:</strong> In the round 3 run, 245 failing assertion evaluations across ten properties (tags, branch delete, GC rules, revert, cherry-pick) were this 401, each on a request with valid credentials. The live script <code>round3/repro/repro5_db_outage_status_codes.py</code> counted 481 such 401s in 60 seconds of Postgres restarts on the stock binary.</li>
 <li><strong>Local repro:</strong> <a href="../Unit%20test%20reproductions/dberrors/"><code>Unit test reproductions/dberrors/</code></a>, <code>repro_auth_db_error_test.go</code>. It fails one credential lookup with a Postgres connection error and expects a 5xx. Controls: a healthy database gives 200, a wrong secret gives 401.</li>
@@ -195,7 +195,7 @@ th{font-size:.78rem;text-transform:uppercase;letter-spacing:.04em;color:var(--mu
 <p><strong>Root cause</strong></p>
 <p>After the write succeeds, <code>Catalog.Commit</code> and <code>Catalog.CherryPick</code> read the new commit back to build the response and replace <strong>any</strong> error from that read with <code>graveler.ErrCommitNotFound</code> (<code>pkg/catalog/catalog.go:1397-1399</code> and <code>1881-1883</code>). The API maps that to 404 (<code>pkg/api/controller.go:2791</code>). A database error in the read-back therefore becomes "not found", and the original error is lost because 404s are logged only at debug level. These are the only two places with this pattern.</p>
 <p><strong>Suggested fix</strong></p>
-<p>Return the read-back error wrapped, not replaced, so it maps to 500. The candidate patch above does this.</p>
+<p>Return the read-back error wrapped, not replaced, so it maps to 500.</p>
 <ul>
 <li><strong>Evidence:</strong> In the round 3 run, 54 cherry-picks of a commit the driver had just created returned this 404. We replayed one of them in an Antithesis debugging session: at the moment the API returned 404 for a cherry-pick onto branch <code>w108</code>, Postgres was shutting down, and the branch's head in the KV store was already a new commit whose metadata carried <code>cherry-pick-origin</code>. The cherry-pick had been applied.</li>
 <li><strong>Local repro:</strong> <a href="../Unit%20test%20reproductions/dberrors/"><code>Unit test reproductions/dberrors/</code></a>, <code>repro_commit_readback_test.go</code>. It fails only the first read of the commit that was just written, then shows the branch head moved and the commit is readable.</li>

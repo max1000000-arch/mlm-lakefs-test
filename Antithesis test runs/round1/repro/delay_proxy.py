@@ -12,5 +12,5 @@ async def handle(cr, cw):
     sr, sw = await asyncio.open_connection(host, int(port))
     await asyncio.gather(pipe(cr, sw), pipe(sr, cw))
 async def main():
-    s = await asyncio.start_server(handle, "0.0.0.0", LISTEN); await s.serve_forever()
+    s = await asyncio.start_server(handle, "127.0.0.1", LISTEN); await s.serve_forever()
 asyncio.run(main())

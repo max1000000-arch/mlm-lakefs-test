@@ -138,7 +138,7 @@ The code states it. `writeAuthError` carries the comment *"Only internal server 
 
 **Suggested fix**
 
-Return 5xx for any authentication error that is not a rejection (unknown user, bad secret, invalid token). [`Unit test reproductions/dberrors/candidate_fix.patch`](../Unit%20test%20reproductions/dberrors/candidate_fix.patch) does this and makes the test pass.
+Return 5xx for any authentication error that is not a rejection (unknown user, bad secret, invalid token).
 
 - **Evidence:** In the round 3 run, 245 failing assertion evaluations across ten properties (tags, branch delete, GC rules, revert, cherry-pick) were this 401, each on a request with valid credentials. The live script `round3/repro/repro5_db_outage_status_codes.py` counted 481 such 401s in 60 seconds of Postgres restarts on the stock binary.
 - **Local repro:** [`Unit test reproductions/dberrors/`](../Unit%20test%20reproductions/dberrors/), `repro_auth_db_error_test.go`. It fails one credential lookup with a Postgres connection error and expects a 5xx. Controls: a healthy database gives 200, a wrong secret gives 401.
@@ -159,7 +159,7 @@ After the write succeeds, `Catalog.Commit` and `Catalog.CherryPick` read the new
 
 **Suggested fix**
 
-Return the read-back error wrapped, not replaced, so it maps to 500. The candidate patch above does this.
+Return the read-back error wrapped, not replaced, so it maps to 500.
 
 - **Evidence:** In the round 3 run, 54 cherry-picks of a commit the driver had just created returned this 404. We replayed one of them in an Antithesis debugging session: at the moment the API returned 404 for a cherry-pick onto branch `w108`, Postgres was shutting down, and the branch's head in the KV store was already a new commit whose metadata carried `cherry-pick-origin`. The cherry-pick had been applied.
 - **Local repro:** [`Unit test reproductions/dberrors/`](../Unit%20test%20reproductions/dberrors/), `repro_commit_readback_test.go`. It fails only the first read of the commit that was just written, then shows the branch head moved and the commit is readable.

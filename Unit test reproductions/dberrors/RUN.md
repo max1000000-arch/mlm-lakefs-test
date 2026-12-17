@@ -7,7 +7,6 @@ and inject `postgres get: failed to connect ...` at one chosen Get.
 |---|---|---|
 | repro_auth_db_error_test.go | pkg/api/ | Bug 4: valid credentials get 401 while the database is failing |
 | repro_commit_readback_test.go | pkg/catalog/ | Bug 5: an applied commit or cherry-pick is reported as "commit not found" (404) |
-| candidate_fix.patch | (git apply) | prototype change used to confirm both tests pass once the behaviour is corrected |
 
 ## Commands
 
@@ -49,6 +48,5 @@ Bug 5:
 | v1.88.0 | FAIL (401 x3) | FAIL (commit + cherry-pick) |
 | v1.89.0 (713c4a88d) | FAIL, identical | FAIL, identical |
 | origin/master (182c512d6, 2026-12-16) | FAIL, identical | FAIL, identical |
-| v1.88.0 + candidate_fix.patch | PASS (existing TestAuthMiddleware also PASS) | PASS |
 
 `git log v1.88.0..origin/master -- pkg/api/auth_middleware.go pkg/auth/ pkg/catalog/catalog.go` is empty (shallow clone).
