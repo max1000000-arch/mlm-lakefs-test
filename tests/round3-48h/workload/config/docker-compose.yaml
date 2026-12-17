@@ -27,8 +27,8 @@ services:
     hostname: lakefs1
     platform: linux/amd64
     build:
-      context: ../../../../lakefs-src/src   # a lakeFS checkout at tag v1.88.0, next to this repository
-      dockerfile: ../../lakefs-findings/round3/workload/sut/Dockerfile
+      context: ../../../../../lakefs-src/src   # a lakeFS checkout at tag v1.88.0, next to this repository
+      dockerfile: ../../lakefs-findings/tests/round3-48h/workload/sut/Dockerfile
       additional_contexts:
         r3sut: ../sut
     image: lakefs-sut:round3-1.88.0

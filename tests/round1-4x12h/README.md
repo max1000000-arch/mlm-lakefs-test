@@ -1,19 +1,19 @@
 # Round 1: lakeFS v1.88.0, four 12-hour Antithesis runs
 
-**Working notes from round 1, kept as written.** The current findings are in the [report](../report/lakefs-antithesis-findings.md);
+**Working notes from round 1, kept as written.** The current findings are in the [report](../../report/lakefs-antithesis-findings.md);
 where these notes differ from it, the report is right. Corrections since these notes were written:
 
 - The "not confirmed" stale or missing reads were confirmed in round 2 and are bug 1 in the report.
 - The shutdown crash is not specific to the instrumented build: it reproduces in a unit test with and without cgo (bug 3).
 - "The loser retries or gets a retriable error" is not a documented guarantee; the docs allow a losing commit to fail. The bug is the 500 status (bug 6).
-- Paths in these notes (`repro/`, `tests/`, `workload/`, `report/`) are relative to the repository root.
+- Paths in these notes (`repro/`, `local-tests/`, `workload/`, `report/`) are relative to this folder, except `report/`, which is at the repository root.
 
 ## Rounds
 - **Round 1:** four 12-hour Antithesis runs plus local tests. Everything below this index.
 - **Round 2:** 36 h and 48 h runs, one new confirmed finding (an acknowledged write reads as missing during a commit) and fresh evidence for the
   two earlier ones: [`round2-36h-48h/`](../round2-36h-48h/README.md).
 - **Round 3:** one 48-hour run on new areas (tags, revert and cherry-pick, branch recreate, GC, import) with the known findings steered out.
-  Four new problems around database failures, one of them a server crash already fixed upstream: [`round3/`](../round3/README.md).
+  Four new problems around database failures, one of them a server crash already fixed upstream: [`round3-48h/`](../round3-48h/README.md).
 
 Goal: test the guarantees lakeFS makes (atomic commits, branch isolation, immutable commits, correct merges,
 S3-gateway/API consistency, correct behavior under concurrency and faults) against the latest release, **v1.88.0**,
@@ -63,7 +63,7 @@ merges durable and visible from every node after faults; S3 gateway and API agre
 
 ## How it was tested
 
-1. **Local first pass** (`tests/`): Python scripts against the v1.88.0 release binary (`lakefs run`, local KV and blockstore):
+1. **Local first pass** (`local-tests/`): Python scripts against the v1.88.0 release binary (`lakefs run`, local KV and blockstore):
    atomic commit, isolation, immutability, the merge conflict table, gateway/API parity, concurrent commits and merges.
    This is where finding 1 first appeared.
 2. **Antithesis** (`workload/`): lakeFS built from the v1.88.0 tag with Antithesis coverage instrumentation, two nodes sharing Postgres
@@ -76,7 +76,7 @@ merges durable and visible from every node after faults; S3 gateway and API agre
 
 ## Layout
 - `repro/`: minimal repros (`repro1_*.sh`, `repro2_*.sh`, `repro3_*.py`), `run-local-lakefs.sh` (starts lakeFS locally), `delay_proxy.py`.
-- `tests/`: the first-pass Python tests (`lib.py` plus `t1.py` to `t6.py`). Needs `boto3` and `requests`.
+- `local-tests/`: the first-pass Python tests (`lib.py` plus `t1.py` to `t6.py`). Needs `boto3` and `requests`.
 - `workload/`: the Antithesis workload (`config/` compose, `driver/` Go driver, `sut/` Dockerfile, entrypoint and the one-assertion
   patch for lakeFS, `scripts/`). See `workload/README.md`.
 - `report/`: the written report.

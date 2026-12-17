@@ -1,14 +1,14 @@
 # Round 3: lakeFS v1.88.0, one 48-hour Antithesis run on new areas
 
-**Working notes from round 3, kept as written.** The current findings are in the [report](../report/lakefs-antithesis-findings.md);
-where these notes differ from it, the report is right. Earlier notes: [round 1](../round1/README.md), [round 2](../round2-36h-48h/README.md).
+**Working notes from round 3, kept as written.** The current findings are in the [report](../../report/lakefs-antithesis-findings.md);
+where these notes differ from it, the report is right. Earlier notes: [round 1](../round1-4x12h/README.md), [round 2](../round2-36h-48h/README.md).
 The bugs numbered 1 to 4 here are bugs 2, 4, 5 and 7 in the report. Corrections since these notes were written:
 
 - The "GC rules read back exactly" failures are not caused by a settings cache; GC rules are a blockstore object and are not cached. A debugging session showed a timed-out rules update being applied when a paused node resumed. It is still a test artifact.
 - Bug 3 here: that the write was applied is now shown, by a unit test and by replaying one case in a debugging session. A retried cherry-pick adds one duplicate empty commit; it does not apply data twice.
 - Bug 2 here: 245 failing evaluations across ten properties were this 401. The JWT path is affected too.
 - Bug 4 here: the concrete impact is the lock held for the life of the process, not growing disk use.
-- Every bug now has a unit test in [`unit-repro/`](../unit-repro/).
+- Every bug now has a unit test in [`unit-repro/`](../../unit-repro/).
 
 **Goal:** find NEW bugs, not re-find the three known ones. The known findings were steered out of the main flow and kept only as informational properties.
 
