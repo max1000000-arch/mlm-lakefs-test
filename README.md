@@ -1,4 +1,4 @@
-# lakeFS Antithesis Testing
+# lakeFS under deterministic simulation testing inside of Antithesis 
 
 An [Antithesis](https://antithesis.com) workload for **lakeFS v1.88.0**, and the bugs it found.
 
