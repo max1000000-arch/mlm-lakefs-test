@@ -11,9 +11,9 @@ where these notes differ from it, the report is right. Corrections since these n
 ## Rounds
 - **Round 1:** four 12-hour Antithesis runs plus local tests. Everything below this index.
 - **Round 2:** 36 h and 48 h runs, one new confirmed finding (an acknowledged write reads as missing during a commit) and fresh evidence for the
-  two earlier ones: [`round2-36h-48h/`](../round2-36h-48h/README.md).
+  two earlier ones: [`round2/`](../round2/README.md).
 - **Round 3:** one 48-hour run on new areas (tags, revert and cherry-pick, branch recreate, GC, import) with the known findings steered out.
-  Four new problems around database failures, one of them a server crash already fixed upstream: [`round3-48h/`](../round3-48h/README.md).
+  Four new problems around database failures, one of them a server crash already fixed upstream: [`round3/`](../round3/README.md).
 
 Goal: test the guarantees lakeFS makes (atomic commits, branch isolation, immutable commits, correct merges,
 S3-gateway/API consistency, correct behavior under concurrency and faults) against the latest release, **v1.88.0**,

@@ -1,7 +1,7 @@
 # Round 2: lakeFS v1.88.0, 36 h and 48 h Antithesis runs
 
 **Working notes from round 2, kept as written.** The current findings are in the [report](../../report/lakefs-antithesis-findings.md);
-where these notes differ from it, the report is right. Round 1's notes are in [`round1/`](../round1-4x12h/README.md). Corrections since these notes were written:
+where these notes differ from it, the report is right. Round 1's notes are in [`round1/`](../round1/README.md). Corrections since these notes were written:
 
 - The cause of bug 1 below is no longer "likely": a deterministic unit test proves it ([`unit-repro/readmiss/`](../../unit-repro/readmiss/)).
 - "Nothing is lost" holds for reads and listings only. The same race lets an `If-None-Match: *` create overwrite an existing object.

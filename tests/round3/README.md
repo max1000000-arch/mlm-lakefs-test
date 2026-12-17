@@ -1,7 +1,7 @@
 # Round 3: lakeFS v1.88.0, one 48-hour Antithesis run on new areas
 
 **Working notes from round 3, kept as written.** The current findings are in the [report](../../report/lakefs-antithesis-findings.md);
-where these notes differ from it, the report is right. Earlier notes: [round 1](../round1-4x12h/README.md), [round 2](../round2-36h-48h/README.md).
+where these notes differ from it, the report is right. Earlier notes: [round 1](../round1/README.md), [round 2](../round2/README.md).
 The bugs numbered 1 to 4 here are bugs 2, 4, 5 and 7 in the report. Corrections since these notes were written:
 
 - The "GC rules read back exactly" failures are not caused by a settings cache; GC rules are a blockstore object and are not cached. A debugging session showed a timed-out rules update being applied when a paused node resumed. It is still a test artifact.

@@ -113,9 +113,9 @@ Numbers in brackets are failing evaluations of the bug's property named in the t
 |---|---|
 | [`report/`](report/) | The findings report (Markdown and HTML) |
 | [`unit-repro/`](unit-repro/) | One folder per bug: Go unit tests, a `RUN.md` with commands and expected output, and `run.sh` to run them all |
-| [`tests/round1-4x12h/`](tests/round1-4x12h/) | Round 1 (four 12-hour runs): working notes, the workload (`workload/`), live repros for bugs 3 and 6 (`repro/`), first-pass Python tests (`local-tests/`) |
-| [`tests/round2-36h-48h/`](tests/round2-36h-48h/) | Round 2 (36 h and 48 h runs): driver patches, the live repro for bug 1, working notes |
-| [`tests/round3-48h/`](tests/round3-48h/) | Round 3 (48 h run): the extended workload, live repro scripts, working notes |
+| [`tests/round1/`](tests/round1/) | Round 1 (four 12-hour runs): working notes, the workload (`workload/`), live repros for bugs 3 and 6 (`repro/`), first-pass Python tests (`local-tests/`) |
+| [`tests/round2/`](tests/round2/) | Round 2 (36 h and 48 h runs): driver patches, the live repro for bug 1, working notes |
+| [`tests/round3/`](tests/round3/) | Round 3 (48 h run): the extended workload, live repro scripts, working notes |
 | `setup.sh` | Builds a ready-to-use lakeFS tree with the round 1 workload in it |
 
 The round folders are working notes, kept as written. Where they differ from the report, the report is right.
@@ -131,7 +131,7 @@ unit-repro/run.sh v1.89.0    # bug 2's tests PASS, the rest still FAIL
 
 Each test asserts the correct behaviour, so a failing test means the bug is present. To run one by hand, see the `RUN.md` in its folder.
 
-**The workload.** The images build from a lakeFS source tree. `setup.sh` clones `treeverse/lakeFS` at `v1.88.0` and copies in `tests/round1-4x12h/workload/`:
+**The workload.** The images build from a lakeFS source tree. `setup.sh` clones `treeverse/lakeFS` at `v1.88.0` and copies in `tests/round1/workload/`:
 
 ```sh
 ./setup.sh                                          # creates ./lakefs
@@ -139,6 +139,6 @@ lakefs/antithesis/lakefs/scripts/local-run.sh       # build and run locally (no 
 lakefs/antithesis/lakefs/scripts/launch.sh 12       # launch on Antithesis for 12 compute hours (needs snouty)
 ```
 
-For round 2, apply the patches in `tests/round2-36h-48h/driver-changes/` to `tests/round1-4x12h/workload/driver/main.go` first. Round 3's
+For round 2, apply the patches in `tests/round2/driver-changes/` to `tests/round1/workload/driver/main.go` first. Round 3's
 compose file expects a lakeFS v1.88.0 checkout at `../lakefs-src/src`, next to this repository.
 
