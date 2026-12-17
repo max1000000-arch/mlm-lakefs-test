@@ -2,7 +2,7 @@
 
 An [Antithesis](https://antithesis.com) workload for **lakeFS v1.88.0**, and the bugs it found. 
 
-Disclaimed: generated w/ Claude in conjunction with Antithesis.
+Disclaimer: generated w/ Claude in conjunction with Antithesis.
 
 The full write-up is in [`report of findings/`](report%20of%20findings/), as [Markdown](report%20of%20findings/lakefs-antithesis-findings.md) and as a standalone [HTML page](report%20of%20findings/lakefs-antithesis-findings.html).
 
