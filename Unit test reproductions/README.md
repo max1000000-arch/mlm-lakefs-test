@@ -1,6 +1,6 @@
 # Unit-test repros
 
-One folder per bug in the [report](../report/lakefs-antithesis-findings.md). Each test runs inside the lakeFS tree
+One folder per bug in the [report](../report%20of%20findings/lakefs-antithesis-findings.md). Each test runs inside the lakeFS tree
 with no Postgres, no running server and no Antithesis: it uses in-memory KV, mocks, or a wrapper that injects one
 error or pauses one goroutine. Each test asserts the correct behaviour, so it **fails while the bug is present**.
 

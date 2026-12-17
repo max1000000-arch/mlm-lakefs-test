@@ -1,12 +1,12 @@
 # Round 1: lakeFS v1.88.0, four 12-hour Antithesis runs
 
-**Working notes from round 1, kept as written.** The current findings are in the [report](../../report/lakefs-antithesis-findings.md);
+**Working notes from round 1, kept as written.** The current findings are in the [report](../../report%20of%20findings/lakefs-antithesis-findings.md);
 where these notes differ from it, the report is right. Corrections since these notes were written:
 
 - The "not confirmed" stale or missing reads were confirmed in round 2 and are bug 1 in the report.
 - The shutdown crash is not specific to the instrumented build: it reproduces in a unit test with and without cgo (bug 3).
 - "The loser retries or gets a retriable error" is not a documented guarantee; the docs allow a losing commit to fail. The bug is the 500 status (bug 6).
-- Paths in these notes (`repro/`, `local-tests/`, `workload/`, `report/`) are relative to this folder, except `report/`, which is at the repository root.
+- Paths in these notes (`repro/`, `local-tests/`, `workload/`, `report of findings/`) are relative to this folder, except `report of findings/`, which is at the repository root.
 
 ## Rounds
 - **Round 1:** four 12-hour Antithesis runs plus local tests. Everything below this index.
@@ -79,7 +79,7 @@ merges durable and visible from every node after faults; S3 gateway and API agre
 - `local-tests/`: the first-pass Python tests (`lib.py` plus `t1.py` to `t6.py`). Needs `boto3` and `requests`.
 - `workload/`: the Antithesis workload (`config/` compose, `driver/` Go driver, `sut/` Dockerfile, entrypoint and the one-assertion
   patch for lakeFS, `scripts/`). See `workload/README.md`.
-- `report/`: the written report.
+- `report of findings/`: the written report.
 
 ## Running lakeFS locally (no Kubernetes)
 ```sh

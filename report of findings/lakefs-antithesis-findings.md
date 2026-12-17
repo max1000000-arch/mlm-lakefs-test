@@ -28,7 +28,7 @@ The most severe (1) is a race between a commit and readers of the same branch. F
 
 **Types:** Consistency means a client sees state the documented model does not allow. Availability means a node exits or drops requests it should have served. API contract means the status code tells the client something false. Severity is our rough ranking by impact on users; the maintainers are better placed to make the final call.
 
-Code references are to v1.88.0. "Local repro" names a folder under [`unit-repro/`](../unit-repro/); each has a `RUN.md` with the exact command and the output on each version. Every test asserts the correct behaviour, so it fails while the bug is present.
+Code references are to v1.88.0. "Local repro" names a folder under [`Unit test reproductions/`](../Unit%20test%20reproductions/); each has a `RUN.md` with the exact command and the output on each version. Every test asserts the correct behaviour, so it fails while the bug is present.
 
 ## Bugs
 
@@ -70,7 +70,7 @@ We ruled out the alternatives: there is no branch cache on this path, and `C1` d
 Follow the design's reader flow: re-read the branch's staging tokens after the read and retry if they changed. Deferring the drop of sealed tokens would narrow the window but not close it. We did not validate a fix.
 
 - **Evidence:** A dedicated driver rule writes a fresh unique key, waits for the acknowledgement, then commits the branch while four readers read the key on both nodes through the API and the S3 gateway. Its `Always` *"an acknowledged unique write stays readable with its exact value during and right after a commit"* failed 465 times in the 36-hour run and 716 times in the 48-hour run. The general read property *"a read returns the latest acknowledged write or one that overlapped it"* failed 4 to 29 times in each run after the first, and every failure we retrieved of *"an acknowledged write is never lost or altered"* was `found: false` on a single read taken near a commit. The property that checks every acknowledged write after faults stop never failed. The keys are unique, written once and never deleted. The conditional-write case was found by reading the code after Antithesis exposed the race; the workload does not issue conditional writes, so it was not observed in a run.
-- **Local repro:** [`unit-repro/readmiss/`](../unit-repro/readmiss/). Deterministic (30 of 30 runs): a real catalog over in-memory KV, with the reader paused right after it takes its snapshot. Four tests: read, list, the conditional create, and the passing control. A live script, [`round2/repro/repro4_ack_then_commit.py`](../tests/round2/repro/repro4_ack_then_commit.py), hits the read miss on two stock v1.88.0 nodes in 1 to 3 of 1,000 iterations with no faults.
+- **Local repro:** [`Unit test reproductions/readmiss/`](../Unit%20test%20reproductions/readmiss/). Deterministic (30 of 30 runs): a real catalog over in-memory KV, with the reader paused right after it takes its snapshot. Four tests: read, list, the conditional create, and the passing control. A live script, [`round2/repro/repro4_ack_then_commit.py`](../Antithesis%20test%20runs/round2/repro/repro4_ack_then_commit.py), hits the read miss on two stock v1.88.0 nodes in 1 to 3 of 1,000 iterations with no faults.
 - **GitHub:** [#10571](https://github.com/treeverse/lakeFS/issues/10571), "Listing a branch during a commit leaves out acknowledged objects" (open, 30 Oct 2026), names `DropAsync` of sealed tokens. It covers listings and a GET that returns old content; it does not report a 404 for a new object or the conditional-write overwrite. No linked PR.
 - **Release:** Unchanged in v1.89.0 and on master. The other `dropTokens` call sites (merge, revert, cherry-pick, reset and others) drop tokens the same way; we did not test them.
 
@@ -87,7 +87,7 @@ Follow the design's reader flow: re-read the branch's staging tokens after the r
 `pkg/graveler/retention/active_commits.go:263-264` ends with `if traceErr != nil { return nil, err }`. The `err` there is the outer variable, still nil; the loop's own `err` shadows it. The caller gets a nil iterator and no error. `SaveGarbageCollectionCommits` then ranges over the nil iterator inside a goroutine it spawned (`garbage_collection_manager.go:214`). No `recover` covers that goroutine, so the panic kills the process, not just the request.
 
 - **Evidence:** In the round 3 run `lakefs1` exited with code 2 three times. All three logs show `panic: runtime error: invalid memory address or nil pointer dereference` in `SaveGarbageCollectionCommits.func1`, while Postgres connections were failing.
-- **Local repro:** [`unit-repro/gc/`](../unit-repro/gc/), `repro_gc_prepare_nil_iterator_test.go`. One test checks that a failed lookup returns an error; a second runs the call in a child process and reports the crash.
+- **Local repro:** [`Unit test reproductions/gc/`](../Unit%20test%20reproductions/gc/), `repro_gc_prepare_nil_iterator_test.go`. One test checks that a failed lookup returns an error; a second runs the call in a child process and reports the crash.
 - **GitHub:** [#10566](https://github.com/treeverse/lakeFS/issues/10566), "gc/prepare_commits crashes the server when a parent commit is missing" (closed), fixed by [#10590](https://github.com/treeverse/lakeFS/pull/10590) (merged 8 Nov 2026), which returns `traceErr`.
 - **Release:** Fixed in v1.89.0 (15 Dec 2026). We found it independently on v1.88.0, through a database error and not a missing parent commit. One related weakness remains on master: `NewCommitsMap` never checks `it.Err()` after listing commits (`active_commits.go:57-64`), so a database error partway through the listing silently truncates the commit map. After the fix this no longer crashes, but GC prepare then works from an incomplete map.
 
@@ -114,7 +114,7 @@ None is documented. The code states the intent: the function is `gracefulShutdow
 Derive the timeout from a context that is not cancelled, for example `context.WithTimeout(context.WithoutCancel(ctx), gracefulShutdownTimeout)`. With that one-line change the drain test passes. A handler that outlives the 30-second timeout would still overlap the catalog close.
 
 - **Evidence:** In the 48-hour round 2 run, `Failed shutting down service` was logged 1,277 times, `pebble: inconsistent reference count` 181 times, and the nodes exited with code 2 39 times. On the stock release binary, `repro/repro2_graceful_shutdown.sh` shows lakeFS exiting in 0.19 s with an in-flight upload aborted.
-- **Local repro:** [`unit-repro/shutdown/`](../unit-repro/shutdown/). The drain test calls the real `gracefulShutdown` with a real SIGTERM and a 2-second handler. Two more tests reproduce the Pebble panic and the SIGSEGV after `Catalog.Close`, with and without cgo.
+- **Local repro:** [`Unit test reproductions/shutdown/`](../Unit%20test%20reproductions/shutdown/). The drain test calls the real `gracefulShutdown` with a real SIGTERM and a 2-second handler. Two more tests reproduce the Pebble panic and the SIGSEGV after `Catalog.Close`, with and without cgo.
 - **GitHub:** [#10628](https://github.com/treeverse/lakeFS/issues/10628), "Graceful shutdown does not wait for in-flight requests" (open, 30 Nov 2026). It names the same line and the same Pebble panic. No linked PR.
 - **Release:** `run.go` is unchanged in v1.89.0 and on master.
 
@@ -138,10 +138,10 @@ The code states it. `writeAuthError` carries the comment *"Only internal server 
 
 **Suggested fix**
 
-Return 5xx for any authentication error that is not a rejection (unknown user, bad secret, invalid token). [`unit-repro/dberrors/candidate_fix.patch`](../unit-repro/dberrors/candidate_fix.patch) does this and makes the test pass.
+Return 5xx for any authentication error that is not a rejection (unknown user, bad secret, invalid token). [`Unit test reproductions/dberrors/candidate_fix.patch`](../Unit%20test%20reproductions/dberrors/candidate_fix.patch) does this and makes the test pass.
 
 - **Evidence:** In the round 3 run, 245 failing assertion evaluations across ten properties (tags, branch delete, GC rules, revert, cherry-pick) were this 401, each on a request with valid credentials. The live script `round3/repro/repro5_db_outage_status_codes.py` counted 481 such 401s in 60 seconds of Postgres restarts on the stock binary.
-- **Local repro:** [`unit-repro/dberrors/`](../unit-repro/dberrors/), `repro_auth_db_error_test.go`. It fails one credential lookup with a Postgres connection error and expects a 5xx. Controls: a healthy database gives 200, a wrong secret gives 401.
+- **Local repro:** [`Unit test reproductions/dberrors/`](../Unit%20test%20reproductions/dberrors/), `repro_auth_db_error_test.go`. It fails one credential lookup with a Postgres connection error and expects a 5xx. Controls: a healthy database gives 200, a wrong secret gives 401.
 - **GitHub:** None for this path. [#9539](https://github.com/treeverse/lakeFS/issues/9539) reported the same symptom for the remote authenticator (v1.69) and was fixed there by #9540.
 - **Release:** Unchanged in v1.89.0 and on master.
 
@@ -162,7 +162,7 @@ After the write succeeds, `Catalog.Commit` and `Catalog.CherryPick` read the new
 Return the read-back error wrapped, not replaced, so it maps to 500. The candidate patch above does this.
 
 - **Evidence:** In the round 3 run, 54 cherry-picks of a commit the driver had just created returned this 404. We replayed one of them in an Antithesis debugging session: at the moment the API returned 404 for a cherry-pick onto branch `w108`, Postgres was shutting down, and the branch's head in the KV store was already a new commit whose metadata carried `cherry-pick-origin`. The cherry-pick had been applied.
-- **Local repro:** [`unit-repro/dberrors/`](../unit-repro/dberrors/), `repro_commit_readback_test.go`. It fails only the first read of the commit that was just written, then shows the branch head moved and the commit is readable.
+- **Local repro:** [`Unit test reproductions/dberrors/`](../Unit%20test%20reproductions/dberrors/), `repro_commit_readback_test.go`. It fails only the first read of the commit that was just written, then shows the branch head moved and the commit is readable.
 - **GitHub:** None. [#10565](https://github.com/treeverse/lakeFS/issues/10565) (closed) reports "commit not found" after a cherry-pick, but its cause was cached commit metadata being mutated, fixed by #10592.
 - **Release:** Unchanged in v1.89.0 and on master.
 
@@ -187,7 +187,7 @@ The docs allow the losing commit to fail: "another commit is in progress, so the
 Use `retryBranchUpdate` for the seal step. With that change both tests pass (160 of 160 concurrent commits return 201).
 
 - **Evidence:** The driver's `Always` *"no API response exposes the raw KV 'predicate failed' error"* failed 210 to 248 times in each 12-hour run and 488 and 699 times in the two longer runs. An assertion placed inside lakeFS, *"commit never fails with a raw KV predicate error"*, failed 475 to 1,500 times per run.
-- **Local repro:** [`unit-repro/commit500/`](../unit-repro/commit500/). One deterministic test injects a single compare-and-set collision. A second runs 160 concurrent commits through the real HTTP handler over in-memory KV: 77 returned 500 on v1.88.0.
+- **Local repro:** [`Unit test reproductions/commit500/`](../Unit%20test%20reproductions/commit500/). One deterministic test injects a single compare-and-set collision. A second runs 160 concurrent commits through the real HTTP handler over in-memory KV: 77 returned 500 on v1.88.0.
 - **GitHub:** None found.
 - **Release:** Unchanged in v1.89.0 and on master.
 
@@ -208,7 +208,7 @@ Each GC prepare run opens a local store at `./gc.db`, in the node's working dire
 Assign `Cleanup: cleanup`. With that line both tests pass. A complete fix has to account for concurrent runs in one process, which share the store and would otherwise have it removed underneath them.
 
 - **Evidence:** `gc.db` was present in the root directory of both node containers in the round 3 run, and after every run of `round3/repro/repro7_gc_store_never_cleaned.sh` on the stock binary.
-- **Local repro:** [`unit-repro/gc/`](../unit-repro/gc/), `repro_gc_store_cleanup_test.go`.
+- **Local repro:** [`Unit test reproductions/gc/`](../Unit%20test%20reproductions/gc/), `repro_gc_store_cleanup_test.go`.
 - **GitHub:** None found. No documented guarantee is broken; the code's own comment says the map "calls cleanup when closed".
 - **Release:** Unchanged in v1.89.0 and on master.
 

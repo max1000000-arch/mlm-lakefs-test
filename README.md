@@ -2,7 +2,7 @@
 
 An [Antithesis](https://antithesis.com) workload for **lakeFS v1.88.0**, and the bugs it found.
 
-The full write-up is in [`report/`](report/), as [Markdown](report/lakefs-antithesis-findings.md) and as a standalone [HTML page](report/lakefs-antithesis-findings.html).
+The full write-up is in [`report of findings/`](report%20of%20findings/), as [Markdown](report%20of%20findings/lakefs-antithesis-findings.md) and as a standalone [HTML page](report%20of%20findings/lakefs-antithesis-findings.html).
 
 This is a sample of what Antithesis finds in a few short runs, not an audit of lakeFS. Severity is our rough ranking; the maintainers are better placed to judge it.
 
@@ -59,13 +59,13 @@ and the API. In the runs, no acknowledged write was lost or corrupted.
 
 | # | Type | Bug | Severity | How Antithesis found it | Local repro | Upstream |
 |---|---|---|---|---|---|---|
-| 1 | Consistency | **A commit drops sealed staging data while readers still use it.** For a short window an acknowledged write reads as 404 and is left out of listings, and an `If-None-Match: *` create can overwrite an object that already exists. | High | The `Always` *"an acknowledged unique write stays readable … during and right after a commit"* failed 465 and 716 times in the two round 2 runs. The overwrite was found by reading the code the race pointed to. | [`unit-repro/readmiss/`](unit-repro/readmiss/), deterministic | [#10571](https://github.com/treeverse/lakeFS/issues/10571) (open) covers listings only. Not fixed. |
-| 2 | Availability | **A failed commit lookup during GC prepare crashes the whole server** (nil-pointer panic in a goroutine). Already fixed in v1.89.0. | High | `lakefs1` exited with code 2 three times in round 3, each with the same panic, while Postgres was failing. | [`unit-repro/gc/`](unit-repro/gc/) | [#10566](https://github.com/treeverse/lakeFS/issues/10566), **fixed in v1.89.0** ([#10590](https://github.com/treeverse/lakeFS/pull/10590)) |
-| 3 | Availability | **SIGTERM does not drain in-flight requests**, and the shutdown that follows can panic in Pebble and crash with SIGSEGV. | Medium | In one 48-hour run: 1,277 failed shutdowns, 181 Pebble panics and 39 node crashes. | [`unit-repro/shutdown/`](unit-repro/shutdown/) | [#10628](https://github.com/treeverse/lakeFS/issues/10628) (open). Not fixed. |
-| 4 | API contract | **Valid credentials get HTTP 401 while the database is failing.** Clients, including `lakectl`, do not retry a 401. | Medium | 245 failing evaluations across ten properties in round 3 were this 401 on a correctly signed request. | [`unit-repro/dberrors/`](unit-repro/dberrors/) | No report for this path. Not fixed. |
-| 5 | API contract | **Commit or cherry-pick returns 404 "commit not found" although it was applied.** | Low to medium | 54 cherry-picks in round 3 returned 404. Replaying one in a debugging session showed the branch had already moved to the new commit. | [`unit-repro/dberrors/`](unit-repro/dberrors/) | No report. Not fixed. |
-| 6 | API contract | **A commit that loses a race returns HTTP 500 `predicate failed`**, a raw key-value store error. | Low | The `Always` *"no API response exposes the raw KV 'predicate failed' error"* failed 210 to 699 times in each of the first six runs. | [`unit-repro/commit500/`](unit-repro/commit500/) | No report. Not fixed. |
-| 7 | Resource leak | **The GC local store `gc.db` is never closed or removed**, and its lock is held for the life of the process. | Low | Found while root-causing bug 2; `gc.db` was present in both node containers. | [`unit-repro/gc/`](unit-repro/gc/) | No report. Not fixed. |
+| 1 | Consistency | **A commit drops sealed staging data while readers still use it.** For a short window an acknowledged write reads as 404 and is left out of listings, and an `If-None-Match: *` create can overwrite an object that already exists. | High | The `Always` *"an acknowledged unique write stays readable … during and right after a commit"* failed 465 and 716 times in the two round 2 runs. The overwrite was found by reading the code the race pointed to. | [`Unit test reproductions/readmiss/`](Unit%20test%20reproductions/readmiss/), deterministic | [#10571](https://github.com/treeverse/lakeFS/issues/10571) (open) covers listings only. Not fixed. |
+| 2 | Availability | **A failed commit lookup during GC prepare crashes the whole server** (nil-pointer panic in a goroutine). Already fixed in v1.89.0. | High | `lakefs1` exited with code 2 three times in round 3, each with the same panic, while Postgres was failing. | [`Unit test reproductions/gc/`](Unit%20test%20reproductions/gc/) | [#10566](https://github.com/treeverse/lakeFS/issues/10566), **fixed in v1.89.0** ([#10590](https://github.com/treeverse/lakeFS/pull/10590)) |
+| 3 | Availability | **SIGTERM does not drain in-flight requests**, and the shutdown that follows can panic in Pebble and crash with SIGSEGV. | Medium | In one 48-hour run: 1,277 failed shutdowns, 181 Pebble panics and 39 node crashes. | [`Unit test reproductions/shutdown/`](Unit%20test%20reproductions/shutdown/) | [#10628](https://github.com/treeverse/lakeFS/issues/10628) (open). Not fixed. |
+| 4 | API contract | **Valid credentials get HTTP 401 while the database is failing.** Clients, including `lakectl`, do not retry a 401. | Medium | 245 failing evaluations across ten properties in round 3 were this 401 on a correctly signed request. | [`Unit test reproductions/dberrors/`](Unit%20test%20reproductions/dberrors/) | No report for this path. Not fixed. |
+| 5 | API contract | **Commit or cherry-pick returns 404 "commit not found" although it was applied.** | Low to medium | 54 cherry-picks in round 3 returned 404. Replaying one in a debugging session showed the branch had already moved to the new commit. | [`Unit test reproductions/dberrors/`](Unit%20test%20reproductions/dberrors/) | No report. Not fixed. |
+| 6 | API contract | **A commit that loses a race returns HTTP 500 `predicate failed`**, a raw key-value store error. | Low | The `Always` *"no API response exposes the raw KV 'predicate failed' error"* failed 210 to 699 times in each of the first six runs. | [`Unit test reproductions/commit500/`](Unit%20test%20reproductions/commit500/) | No report. Not fixed. |
+| 7 | Resource leak | **The GC local store `gc.db` is never closed or removed**, and its lock is held for the life of the process. | Low | Found while root-causing bug 2; `gc.db` was present in both node containers. | [`Unit test reproductions/gc/`](Unit%20test%20reproductions/gc/) | No report. Not fixed. |
 
 Bugs 2, 4 and 5 share one trigger, a failing database, which Antithesis produced by killing and stopping
 Postgres. Bug 1 needs no faults at all: a plain HTTP script reproduces it on two stock v1.88.0 nodes.
@@ -111,11 +111,11 @@ Numbers in brackets are failing evaluations of the bug's property named in the t
 
 | Path | Contents |
 |---|---|
-| [`report/`](report/) | The findings report (Markdown and HTML) |
-| [`unit-repro/`](unit-repro/) | One folder per bug: Go unit tests, a `RUN.md` with commands and expected output, and `run.sh` to run them all |
-| [`tests/round1/`](tests/round1/) | Round 1 (four 12-hour runs): working notes, the workload (`workload/`), live repros for bugs 3 and 6 (`repro/`), first-pass Python tests (`local-tests/`) |
-| [`tests/round2/`](tests/round2/) | Round 2 (36 h and 48 h runs): driver patches, the live repro for bug 1, working notes |
-| [`tests/round3/`](tests/round3/) | Round 3 (48 h run): the extended workload, live repro scripts, working notes |
+| [`report of findings/`](report%20of%20findings/) | The findings report (Markdown and HTML) |
+| [`Unit test reproductions/`](Unit%20test%20reproductions/) | One folder per bug: Go unit tests, a `RUN.md` with commands and expected output, and `run.sh` to run them all |
+| [`Antithesis test runs/round1/`](Antithesis%20test%20runs/round1/) | Round 1 (four 12-hour runs): working notes, the workload (`workload/`), live repros for bugs 3 and 6 (`repro/`), first-pass Python tests (`local-tests/`) |
+| [`Antithesis test runs/round2/`](Antithesis%20test%20runs/round2/) | Round 2 (36 h and 48 h runs): driver patches, the live repro for bug 1, working notes |
+| [`Antithesis test runs/round3/`](Antithesis%20test%20runs/round3/) | Round 3 (48 h run): the extended workload, live repro scripts, working notes |
 | `setup.sh` | Builds a ready-to-use lakeFS tree with the round 1 workload in it |
 
 The round folders are working notes, kept as written. Where they differ from the report, the report is right.
@@ -125,13 +125,13 @@ The round folders are working notes, kept as written. Where they differ from the
 **The unit tests.** One command clones lakeFS and runs every repro:
 
 ```sh
-unit-repro/run.sh            # against v1.88.0: every bug test FAILs
-unit-repro/run.sh v1.89.0    # bug 2's tests PASS, the rest still FAIL
+"Unit test reproductions/run.sh"            # against v1.88.0: every bug test FAILs
+"Unit test reproductions/run.sh" v1.89.0    # bug 2's tests PASS, the rest still FAIL
 ```
 
 Each test asserts the correct behaviour, so a failing test means the bug is present. To run one by hand, see the `RUN.md` in its folder.
 
-**The workload.** The images build from a lakeFS source tree. `setup.sh` clones `treeverse/lakeFS` at `v1.88.0` and copies in `tests/round1/workload/`:
+**The workload.** The images build from a lakeFS source tree. `setup.sh` clones `treeverse/lakeFS` at `v1.88.0` and copies in `Antithesis test runs/round1/workload/`:
 
 ```sh
 ./setup.sh                                          # creates ./lakefs
@@ -139,6 +139,6 @@ lakefs/antithesis/lakefs/scripts/local-run.sh       # build and run locally (no 
 lakefs/antithesis/lakefs/scripts/launch.sh 12       # launch on Antithesis for 12 compute hours (needs snouty)
 ```
 
-For round 2, apply the patches in `tests/round2/driver-changes/` to `tests/round1/workload/driver/main.go` first. Round 3's
+For round 2, apply the patches in `Antithesis test runs/round2/driver-changes/` to `Antithesis test runs/round1/workload/driver/main.go` first. Round 3's
 compose file expects a lakeFS v1.88.0 checkout at `../lakefs-src/src`, next to this repository.
 
